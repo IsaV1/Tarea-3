@@ -55,7 +55,12 @@ int main() {
     while (true) {
 
         cout << "Ingrese metodo de asignacion. 1 para contigua, 2 para enlazada y 3 para indexada" << endl;
-        cin >> mecanismo;
+        getline(cin >> ws, mecanismo);
+
+        if(!cin){
+            cout<< "Entrada invalida"<<endl;
+            return 1;
+        }
 
         if (mecanismo != "1" && mecanismo != "2" && mecanismo != "3") { // verificamos que se haya ingresado un numero entero del 1 al 3
             cout << "Valor invalido, ingrese nuevamente." << endl;
@@ -86,7 +91,8 @@ int main() {
             return 1;
         }
 
-        if (maximo <= 0 || maximo > tamaño * 1024) { // verificar que el posible tamaño maximo no sea mas grande que el tamaño del disco
+        if (maximo <= 0 || maximo > tamaño * 1024 || maximo * 1024 < 1) { // verificar que el posible tamaño maximo no sea mas grande que el tamaño del disco
+            //y que el tamaño sea mayor que 1
             cout << "Tamaño maximo invalido, ingrese nuevamente." << endl;
             continue;
         }
@@ -104,7 +110,7 @@ int main() {
             return 1;
         }
 
-        if (minimo <= 0 || minimo > tamaño * 1024 || minimo > maximo) {
+        if (minimo <= 0 || minimo > tamaño * 1024 || minimo > maximo || minimo * 1024 <1 ){//verificar que el minimo sea mayor a 1 junto a otras validaciones
             cout << "Tamaño minimo invalido, ingrese nuevamente." << endl;
             continue;
         }
@@ -133,13 +139,22 @@ int main() {
     cout << "Tamaño de archivo mas grande posible: " << maximo << "KB" << endl;
     cout << "Tamaño de archivo mas pequeño posible: " << minimo << "KB" << endl;
 
+
     vector<int> disco(cantBloques, -1); // se instancia un vector que tendra una cantidad de: cantBloques, y que almacenan el valor -1
     srand(time(NULL));
     vector<Archivo> archivos; //archivos que existen actualmente en el disco
+
     int siguienteId = 0;
     int creados = 0;
+    int eliminados = 0;
+    int totalAccesos = 0;
+    int consultas = 0;
     int tiempo = 0;
 
+    cout<<"---- INICIO SIMULACION ---- "<<endl;
+
+
+    //ASIGNACION CONTIGUA
     while (true) {
         sleep(1);
         tiempo++;
@@ -185,6 +200,57 @@ int main() {
         }
 
         //sigue eliminacion y acceso (cada 5 s desde t >= 30)
+        if(tiempo >= 30 && tiempo % 5 == 0 && !archivos.empty()){ //verificamos estar en un multiplo de 5 mayor que 30 y que no este vacio el vector
+            //ACCESO
+
+            int posAcceso = rand() % archivos.size(); //El mayor numero posible es el tamaño de archivos -1
+            long direccionVirtual = rand() % archivos[posAcceso].bytes; //Generamos una posición logica aleatoria que sea valida
+
+            long bloqueVirtual = direccionVirtual / bloqueBytes;
+            long offset = direccionVirtual % bloqueBytes;
+
+            long bloqueFisico = archivos[posAcceso].bloques[bloqueVirtual];
+            long direccionFisica = bloqueFisico * bloqueBytes + offset;
+
+            consultas++;
+            totalAccesos++;
+
+            cout<< "[t=" <<tiempo<<"s] acceso al archivo "<< archivos[posAcceso].id <<endl;
+            cout<< "Direccion virtual: "<< direccionVirtual<< "bytes"<<endl;
+            cout<< "Bloque fisico: "<<bloqueFisico<<endl;
+            cout<< "Dirección fisica: "<<direccionFisica<<" bytes"<<endl;
+            cout<< "Accesos necesarios: 1"<<endl; //siempre 1
+
+
+            //ELIMINACION
+            int posBorrar = rand() % archivos.size(); // El mayor numero posible es el tamaño de archivos - 1
+
+            for(auto& i : archivos[posBorrar].bloques){ //accedemos a los bloques que estan en la posición a borrar del vector de archivos
+
+                disco[i] = -1; //vaciamos 
+
+            }
+
+            cout << "[t=" << tiempo << "s] Archivo "<<archivos[posBorrar].id <<" eliminado"<< endl;
+            //se imprime antes para evitar accesos erroneos
+
+            archivos.erase(archivos.begin() + posBorrar); // eliminamos de manera dinamica el archivo
+            eliminados++;
+
+        }
     }
+
+    cout<<"---- FINAL SIMULACION ---- "<<endl;
+    cout<<"--- RESUMEN GENERAL --- "<<endl;
+    cout<<"Archivos creados: "<< creados <<endl;
+    cout<<"Archivos eliminados: "<<eliminados<<endl;
+    cout<<"Cantidad de accesos: "<<totalAccesos<<endl;
+    if(consultas >0){ //en caso de que la duración dure menos de 30s y hayan 0 consultas (division por 0)
+        cout<<"Promedio de accesos: "<<totalAccesos / consultas <<endl;
+    }else{
+        cout<<"Promedio de accesos: 0"<<endl;
+    }
+    cout<<"Total de consultas: "<<consultas<<endl;
+
     return 0;
 }
