@@ -97,16 +97,61 @@ bool asignarArchivo(Archivo& archivo, vector<int>& disco, long bloqueBytes, stri
     }else{
         //ASIGNACION INDEXADA
 
+        long punterosPorIndice = bloqueBytes / 4; //tamaño de puntero 4 bytes, representa la cantidad maxima de punteros que caben en el bloque indice
+
+        if(punterosPorIndice <= 0 ){
+
+            return false;//no se pueden asignar punteros al bloque indice
+
+        }
+
+        long bloquesDatos = (archivo.bytes + bloqueBytes - 1 ) /bloqueBytes; //bloques necesarios para contener el archivo (aproximado hacia arriba)
+        long bloquesIndice = (bloquesDatos + punterosPorIndice - 1) / punterosPorIndice; //bloques indice necesarios (aproximado hacia arriba)
+        long bloquesNecesarios = bloquesDatos + bloquesIndice;
+        
+        long bloquesAsignados = 0;
+
+        //recorremos el disco buscando bloques libres para asignarlos a los bloques de datos y bloques indice
+        for(long i = 0; i< cantBloques; i++){
+
+            if(disco[i] == -1 ){ //bloque libre
+
+                archivo.bloques.push_back(i); //se seleccionan los bloques posibles a utilizar (no se asignan inmediatamente, ya que puede faltar espacio)
+                bloquesAsignados++;
+
+            }
+
+            if(bloquesAsignados == bloquesNecesarios ){ //ya se asignaron todos los bloques
+
+                break;
+
+            }
+
+        }
+
+        if(bloquesAsignados < bloquesNecesarios ){ //falto espacio 
+
+            return false;
+
+        }
+
+        //En caso de que existan bloques suficientes, se asignan ahora si al disco
+
+        for(auto& i: archivo.bloques){
+
+            disco[i] = archivo.id;
+
+        }
+
+        return true;
 
     }
 
+
+
+
     return false;
-}            //eliminamos las posiiones de los posibles bloques que se iban a utilizar
-
-
-
-
-
+}            
 
 
 void eliminarArchivo (vector<int>& disco, vector<Archivo>& archivos, int posBorrar){
@@ -120,6 +165,7 @@ void eliminarArchivo (vector<int>& disco, vector<Archivo>& archivos, int posBorr
     archivos.erase(archivos.begin() + posBorrar); // eliminamos de manera dinamica el archivo
 
 }
+
 
 int accederArchivo(Archivo& archivo, long bloqueBytes, int tiempo, string mecanismo){
 
@@ -145,10 +191,21 @@ int accederArchivo(Archivo& archivo, long bloqueBytes, int tiempo, string mecani
 
         accesos = bloqueVirtual + 1;
 
+    }else if (mecanismo == "3"){
+
+        accesos = 2; //accesos minimos
+
     }
 
     cout<< "[t=" <<tiempo<<"s] acceso al archivo "<< archivo.id <<endl;
     cout<< "Direccion virtual: "<< direccionVirtual<< "bytes"<<endl;
+    if(mecanismo == "3"){
+
+        long bloquesDatos = (archivo.bytes + bloqueBytes - 1 ) /bloqueBytes; //bloques necesarios para contener el archivo (aproximado hacia arriba)
+        long bloqueIndice = archivo.bloques[bloquesDatos + bloqueVirtual / (bloqueBytes / 4)] ;//bloque indice utilizado para acceder
+        cout<<"Bloque indice utilizado: "<<bloqueIndice <<endl;
+
+    }
     cout<< "Bloque fisico: "<<bloqueFisico<<endl;
     cout<< "Dirección fisica: "<<direccionFisica<<" bytes"<<endl;
     cout<< "Accesos necesarios: "<< accesos<<endl; //siempre 1 en contigua
@@ -322,9 +379,21 @@ int main() {
             cout << "[t=" << tiempo << "s] Archivo " << archivo.id <<
             " creado: " << bytes << " bytes, bloques ";
 
-            for(auto& i : archivo.bloques){
-                cout << i << " ";
+            long bloquesDatos = (archivo.bytes + bloqueBytes - 1 ) /bloqueBytes; 
+
+            for(int i = 0; i < (int)archivo.bloques.size(); i++ ){
+
+                if(mecanismo == "3" && i==bloquesDatos){//imprimir los bloques indices cuando se use asignacion indexada
+
+                    cout<<", Bloques indice: ";
+
+                }
+
+                cout<< archivo.bloques[i] << " ";
+
             }
+
+
 
             cout << endl;
         }
