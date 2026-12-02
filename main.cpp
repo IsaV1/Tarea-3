@@ -12,6 +12,150 @@ struct Archivo {
     vector<int> bloques; //bloques del disco que usa
 };
 
+bool asignarArchivo(Archivo& archivo, vector<int>& disco, long bloqueBytes, string mecanismo){
+
+    long cantBloques = disco.size();
+
+
+    if(mecanismo == "1"){
+        //ASIGNACION CONTINUA
+
+        long necesarios = (archivo.bytes + bloqueBytes - 1) / bloqueBytes; // bloques de datos (redondeo hacia arriba)
+
+        //se busca el primer tramo de bloques libres seguidos
+
+        long inicio = -1;
+        long libres = 0;
+        for (long i = 0; i < cantBloques; i++) {
+            if (disco[i] == -1) {
+                libres++;
+            } else {
+                libres = 0;
+            }
+            if (libres == necesarios) {
+                inicio = i - necesarios + 1;
+                break;
+            }
+        }
+
+        if (inicio == -1) {
+            return false;
+        }
+
+        for (long i = inicio; i < inicio + necesarios; i++) {
+            disco[i] = archivo.id;
+            archivo.bloques.push_back(i);
+        }
+
+        return true;
+
+    }else if(mecanismo == "2"){
+        //ASIGNACION ENLAZADA
+
+        long capacidad = bloqueBytes - 4; //4 bytes reservados para el puntero
+        // con 4 bytes para el puntero, se pueden llegar a representar 2^(4*8) direcciones
+
+        if (capacidad <= 0){ //posible, ya que le restamos 4 bytes a la capacidad de cada bloque
+           return false; 
+        }
+
+        long necesarios = (archivo.bytes + capacidad - 1) / capacidad; //bloques de datos (redondeo hacia arriba)
+
+        //vamos buscando bloques libres, no es necesario que sean consecutivoos
+        long asignados = 0;
+
+        for( long i = 0; i < cantBloques; i++){//recorremos todos los bloques
+
+            if(disco[i] == -1){//bloque libre
+
+                archivo.bloques.push_back(i);
+                asignados++;
+
+            }
+
+            if(asignados == necesarios){ //ya asignamos todos los bloques necesarios al disco
+                break;
+            }
+
+        }
+
+        if(asignados < necesarios){ //no se asignaron los suficientes bloques, por lo que no habia espacio suficiente
+
+            return false;
+
+        }
+
+        //una vez verificado todo lo anterior, se procede a asignar los bloques al disco.
+        for(auto& i : archivo.bloques){
+
+            disco[i] = archivo.id;
+
+        }
+
+        return true;
+
+    }else{
+        //ASIGNACION INDEXADA
+
+
+    }
+
+    return false;
+}            //eliminamos las posiiones de los posibles bloques que se iban a utilizar
+
+
+
+
+
+
+
+void eliminarArchivo (vector<int>& disco, vector<Archivo>& archivos, int posBorrar){
+
+    for(auto& i : archivos[posBorrar].bloques){ //accedemos a los bloques que estan en la posición a borrar del vector de archivos
+
+        disco[i] = -1; //vaciamos 
+
+    }
+
+    archivos.erase(archivos.begin() + posBorrar); // eliminamos de manera dinamica el archivo
+
+}
+
+int accederArchivo(Archivo& archivo, long bloqueBytes, int tiempo, string mecanismo){
+
+    long direccionVirtual = rand() % archivo.bytes; //Generamos una posición logica aleatoria que sea valida
+
+    long capacidad = bloqueBytes;
+
+    if(mecanismo == "2"){
+
+        capacidad = bloqueBytes -4 ; //capacidad real con punteros de 4bytes
+
+    }
+
+    long bloqueVirtual = direccionVirtual / capacidad;
+    long offset = direccionVirtual % capacidad;
+
+    long bloqueFisico = archivo.bloques[bloqueVirtual];
+    long direccionFisica = bloqueFisico * bloqueBytes + offset;
+
+    int accesos = 1; //acceso inicial
+
+    if(mecanismo == "2"){
+
+        accesos = bloqueVirtual + 1;
+
+    }
+
+    cout<< "[t=" <<tiempo<<"s] acceso al archivo "<< archivo.id <<endl;
+    cout<< "Direccion virtual: "<< direccionVirtual<< "bytes"<<endl;
+    cout<< "Bloque fisico: "<<bloqueFisico<<endl;
+    cout<< "Dirección fisica: "<<direccionFisica<<" bytes"<<endl;
+    cout<< "Accesos necesarios: "<< accesos<<endl; //siempre 1 en contigua
+
+    return accesos;
+}
+
 int main() {
 
     long double tamaño = 0;
@@ -83,7 +227,7 @@ int main() {
 
     while (true) {
 
-        cout << "Ingrese tamaño  maximo de un archivo (En KB)" << endl;
+        cout << "Ingrese tamaño maximo de un archivo (En KB)" << endl;
         cin >> maximo;
 
         if (!cin) {
@@ -154,7 +298,6 @@ int main() {
     cout<<"---- INICIO SIMULACION ---- "<<endl;
 
 
-    //ASIGNACION CONTIGUA
     while (true) {
         sleep(1);
         tiempo++;
@@ -162,41 +305,28 @@ int main() {
         if (tiempo % 2 == 0) {
             //cada 2 segundos se crea un archivo
             long bytes = (minimo + (maximo - minimo) * rand() / RAND_MAX) * 1024;
-            long necesarios = (bytes + bloqueBytes - 1) / bloqueBytes; // bloques de datos (redondeo hacia arriba)
 
-            //se busca el primer tramo de bloques libres seguidos
-            long inicio = -1;
-            long libres = 0;
-            for (long i = 0; i < cantBloques; i++) {
-                if (disco[i] == -1) {
-                    libres++;
-                } else {
-                    libres = 0;
-                }
-                if (libres == necesarios) {
-                    inicio = i - necesarios + 1;
-                    break;
-                }
-            }
+            Archivo archivo;
+            archivo.id = siguienteId;
+            archivo.bytes = bytes;
 
-            if (inicio == -1) {
+            if (!asignarArchivo(archivo, disco, bloqueBytes, mecanismo)) {
                 cout << "No hay espacio para el archivo de " << bytes << " bytes. Fin de la simulacion." << endl;
                 break;
             }
 
-            Archivo archivo;
-            archivo.id = siguienteId++;
-            archivo.bytes = bytes;
-            for (long i = inicio; i < inicio + necesarios; i++) {
-                disco[i] = archivo.id;
-                archivo.bloques.push_back(i);
-            }
+            siguienteId++;
             archivos.push_back(archivo);
             creados++;
 
             cout << "[t=" << tiempo << "s] Archivo " << archivo.id <<
-             " creado: " << bytes << " bytes, bloques " << inicio <<
-              " a " << inicio + necesarios - 1 << endl;
+            " creado: " << bytes << " bytes, bloques ";
+
+            for(auto& i : archivo.bloques){
+                cout << i << " ";
+            }
+
+            cout << endl;
         }
 
         //sigue eliminacion y acceso (cada 5 s desde t >= 30)
@@ -204,37 +334,18 @@ int main() {
             //ACCESO
 
             int posAcceso = rand() % archivos.size(); //El mayor numero posible es el tamaño de archivos -1
-            long direccionVirtual = rand() % archivos[posAcceso].bytes; //Generamos una posición logica aleatoria que sea valida
-
-            long bloqueVirtual = direccionVirtual / bloqueBytes;
-            long offset = direccionVirtual % bloqueBytes;
-
-            long bloqueFisico = archivos[posAcceso].bloques[bloqueVirtual];
-            long direccionFisica = bloqueFisico * bloqueBytes + offset;
+            
+            totalAccesos += accederArchivo(archivos[posAcceso], bloqueBytes, tiempo, mecanismo);
 
             consultas++;
-            totalAccesos++;
-
-            cout<< "[t=" <<tiempo<<"s] acceso al archivo "<< archivos[posAcceso].id <<endl;
-            cout<< "Direccion virtual: "<< direccionVirtual<< "bytes"<<endl;
-            cout<< "Bloque fisico: "<<bloqueFisico<<endl;
-            cout<< "Dirección fisica: "<<direccionFisica<<" bytes"<<endl;
-            cout<< "Accesos necesarios: 1"<<endl; //siempre 1
-
 
             //ELIMINACION
             int posBorrar = rand() % archivos.size(); // El mayor numero posible es el tamaño de archivos - 1
 
-            for(auto& i : archivos[posBorrar].bloques){ //accedemos a los bloques que estan en la posición a borrar del vector de archivos
-
-                disco[i] = -1; //vaciamos 
-
-            }
-
             cout << "[t=" << tiempo << "s] Archivo "<<archivos[posBorrar].id <<" eliminado"<< endl;
             //se imprime antes para evitar accesos erroneos
 
-            archivos.erase(archivos.begin() + posBorrar); // eliminamos de manera dinamica el archivo
+            eliminarArchivo(disco, archivos, posBorrar);
             eliminados++;
 
         }
@@ -246,7 +357,7 @@ int main() {
     cout<<"Archivos eliminados: "<<eliminados<<endl;
     cout<<"Cantidad de accesos: "<<totalAccesos<<endl;
     if(consultas >0){ //en caso de que la duración dure menos de 30s y hayan 0 consultas (division por 0)
-        cout<<"Promedio de accesos: "<<totalAccesos / consultas <<endl;
+        cout<<"Promedio de accesos: "<<(float)totalAccesos / consultas <<endl;
     }else{
         cout<<"Promedio de accesos: 0"<<endl;
     }
