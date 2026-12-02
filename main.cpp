@@ -213,6 +213,43 @@ int accederArchivo(Archivo& archivo, long bloqueBytes, int tiempo, string mecani
     return accesos;
 }
 
+long calcularFragmentacion(vector<int>& disco, string mecanismo){
+
+    if(mecanismo != "1"){ //recordar que asignación enlazada e indexada no tienen fragmentación externa
+        return 0;
+    }
+
+    long bloquesLibres = 0;
+    long bloquesLibresContiguos = 0;
+    long mayorSecuenciaBloquesLibres = 0;
+
+    for(auto& i : disco){
+
+        if (i==-1){
+
+            bloquesLibres++;
+            bloquesLibresContiguos++;
+
+            if(bloquesLibresContiguos > mayorSecuenciaBloquesLibres){
+
+                mayorSecuenciaBloquesLibres = bloquesLibresContiguos; // guardamos la mayor secuencia de bloques libres
+
+            }
+
+        }else{
+
+            bloquesLibresContiguos = 0; //volvemos a contar desde 0
+
+        }
+
+    
+    }
+
+    return bloquesLibres - mayorSecuenciaBloquesLibres;
+
+}
+
+
 int main() {
 
     long double tamaño = 0;
@@ -345,12 +382,14 @@ int main() {
     srand(time(NULL));
     vector<Archivo> archivos; //archivos que existen actualmente en el disco
 
+    //contadores
     int siguienteId = 0;
     int creados = 0;
     int eliminados = 0;
     int totalAccesos = 0;
     int consultas = 0;
     int tiempo = 0;
+    int fragmentacion = 0;
 
     cout<<"---- INICIO SIMULACION ---- "<<endl;
 
@@ -368,13 +407,36 @@ int main() {
             archivo.bytes = bytes;
 
             if (!asignarArchivo(archivo, disco, bloqueBytes, mecanismo)) {
-                cout << "No hay espacio para el archivo de " << bytes << " bytes. Fin de la simulacion." << endl;
+
+                long bloquesLibres = 0;
+
+                for(auto& i: disco){
+
+                    if(i==-1){
+
+                        bloquesLibres++;
+
+                    }
+
+                }
+
+                if(mecanismo == "1" && bloquesLibres >= (bytes + bloqueBytes - 1) / bloqueBytes){
+
+                    cout<<"No es posible asignar el nuevo archivo debido a la fragmentación externa. Fin de la simulacion."<<endl;
+
+                }else{
+
+                    cout << "No hay espacio para el archivo de " << bytes << " bytes. Fin de la simulacion." << endl;                
+
+                }
+
                 break;
             }
 
             siguienteId++;
             archivos.push_back(archivo);
             creados++;
+            fragmentacion = calcularFragmentacion(disco, mecanismo); //calculamos la fragmentacion
 
             cout << "[t=" << tiempo << "s] Archivo " << archivo.id <<
             " creado: " << bytes << " bytes, bloques ";
@@ -392,8 +454,6 @@ int main() {
                 cout<< archivo.bloques[i] << " ";
 
             }
-
-
 
             cout << endl;
         }
@@ -417,8 +477,25 @@ int main() {
             eliminarArchivo(disco, archivos, posBorrar);
             eliminados++;
 
+            fragmentacion = calcularFragmentacion(disco, mecanismo); //volvemos a calcular fragmentacion
+
         }
     }
+
+    long bloquesOcupados = 0;
+
+    for(auto& i : disco){ //buscamos los bloques ocupados en el disco
+
+        if(i != -1){
+
+            bloquesOcupados++;
+
+        }
+
+    }
+
+    long bloquesLibres = cantBloques - bloquesOcupados;
+    float porcentajeUtilizacion = (float)bloquesOcupados / cantBloques * 100;
 
     cout<<"---- FINAL SIMULACION ---- "<<endl;
     cout<<"--- RESUMEN GENERAL --- "<<endl;
@@ -431,6 +508,14 @@ int main() {
         cout<<"Promedio de accesos: 0"<<endl;
     }
     cout<<"Total de consultas: "<<consultas<<endl;
+    if(mecanismo == "1"){
+        cout<< "Fragmentación externa del disco: "<<fragmentacion<< " bloques, "<<fragmentacion * bloqueBytes<<"bytes"<<endl;
+    }else{
+        cout<< "No existe fragmentacion externa."<<endl;
+    }
+    cout<<"Bloques ocupados: "<<bloquesOcupados<<endl;
+    cout<<"Bloques libres: "<<bloquesLibres<<endl;
+    cout<<"Porcentaje de utilización del disco: " <<porcentajeUtilizacion<<"%"<<endl;
 
     return 0;
 }
