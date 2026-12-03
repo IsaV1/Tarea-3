@@ -3,6 +3,8 @@
 #include <cstdlib>
 #include <ctime>
 #include <unistd.h>
+#include <climits>//para poder utilizar LONG_MAX y evitar desbordaminetos
+#include <math.h>
 
 using namespace std;
 
@@ -20,7 +22,8 @@ bool asignarArchivo(Archivo& archivo, vector<int>& disco, long bloqueBytes, stri
     if(mecanismo == "1"){
         //ASIGNACION CONTINUA
 
-        long necesarios = (archivo.bytes + bloqueBytes - 1) / bloqueBytes; // bloques de datos (redondeo hacia arriba)
+        long necesarios = archivo.bytes / bloqueBytes + (archivo.bytes % bloqueBytes != 0); 
+        //calculamos los bloques necesarios, sumando uno si sobran bytes, evitando desbordamientos
 
         //se busca el primer tramo de bloques libres seguidos
 
@@ -59,7 +62,8 @@ bool asignarArchivo(Archivo& archivo, vector<int>& disco, long bloqueBytes, stri
            return false; 
         }
 
-        long necesarios = (archivo.bytes + capacidad - 1) / capacidad; //bloques de datos (redondeo hacia arriba)
+        long necesarios = archivo.bytes / capacidad + (archivo.bytes % capacidad != 0);
+        //calculamos los bloques necesarios, sumando uno si sobran bytes, evitando desbordamientos
 
         //vamos buscando bloques libres, no es necesario que sean consecutivoos
         long asignados = 0;
@@ -105,8 +109,15 @@ bool asignarArchivo(Archivo& archivo, vector<int>& disco, long bloqueBytes, stri
 
         }
 
-        long bloquesDatos = (archivo.bytes + bloqueBytes - 1 ) /bloqueBytes; //bloques necesarios para contener el archivo (aproximado hacia arriba)
-        long bloquesIndice = (bloquesDatos + punterosPorIndice - 1) / punterosPorIndice; //bloques indice necesarios (aproximado hacia arriba)
+        long bloquesDatos = archivo.bytes / bloqueBytes + (archivo.bytes % bloqueBytes != 0);
+        //bloques necesarios para contener el archivo (aproximado hacia arriba)
+        long bloquesIndice = bloquesDatos / punterosPorIndice + (bloquesDatos % punterosPorIndice != 0);
+        //bloques indice necesarios (aproximado hacia arriba)
+
+        if(bloquesDatos > cantBloques - bloquesIndice){ //verificamos que los bloques necesarios a usar, no pasen la capacidad total del disco
+            return false;
+        }
+
         long bloquesNecesarios = bloquesDatos + bloquesIndice;
         
         long bloquesAsignados = 0;
@@ -201,7 +212,7 @@ int accederArchivo(Archivo& archivo, long bloqueBytes, int tiempo, string mecani
     cout<< "Direccion virtual: "<< direccionVirtual<< "bytes"<<endl;
     if(mecanismo == "3"){
 
-        long bloquesDatos = (archivo.bytes + bloqueBytes - 1 ) /bloqueBytes; //bloques necesarios para contener el archivo (aproximado hacia arriba)
+        long bloquesDatos = archivo.bytes / bloqueBytes + (archivo.bytes % bloqueBytes != 0);
         long bloqueIndice = archivo.bloques[bloquesDatos + bloqueVirtual / (bloqueBytes / 4)] ;//bloque indice utilizado para acceder
         cout<<"Bloque indice utilizado: "<<bloqueIndice <<endl;
 
@@ -293,7 +304,7 @@ int main() {
     while (true) {
 
         cout << "Ingrese metodo de asignacion. 1 para contigua, 2 para enlazada y 3 para indexada" << endl;
-        getline(cin >> ws, mecanismo);
+        cin>> mecanismo;
 
         if(!cin){
             cout<< "Entrada invalida"<<endl;
@@ -348,6 +359,15 @@ int main() {
             return 1;
         }
 
+        string sobrante;
+        getline(cin, sobrante); //Como es la ultima entrada del usuario, es necesario verificar que no queden datos basura en la entrada
+
+
+        if(sobrante != ""){ //es necesario ingresar el numero sin ningun espacio extra
+            cout << "Entrada invalida." << endl;
+            return 1;
+        }
+
         if (minimo <= 0 || minimo > tamaño * 1024 || minimo > maximo || minimo * 1024 <1 ){//verificar que el minimo sea mayor a 1 junto a otras validaciones
             cout << "Tamaño minimo invalido, ingrese nuevamente." << endl;
             continue;
@@ -356,6 +376,16 @@ int main() {
         break;
     }
 
+
+    if(tamaño * 1024 * 1024 > LONG_MAX || bloque * 1024 > LONG_MAX){ //tamaño maximo de bytes para los bloques y disco para evitar desbordamientos
+
+        cout << "El tamaño ingresado supera el limite permitido." << endl;
+        return 1;
+
+    }
+
+
+
     long tamañoBytes = tamaño * 1024 * 1024;
     long bloqueBytes = bloque * 1024;
     //internamente, todos los valores se mantendran en bytes
@@ -363,6 +393,17 @@ int main() {
     if (tamañoBytes <= 0 || bloqueBytes <= 0) { //para evitar que las aproximaciones den valor == 0
         cout << "Tamaño demasiado pequeño." << endl;
         return 1;
+    }
+
+
+    long minimoBytes = ceil(minimo * 1024);
+    long maximoBytes = floor(maximo * 1024);
+
+    if(minimoBytes > maximoBytes){
+
+        cout<<"No existen tamaños enteros de archivo dentro del rango ingresado."<<endl;
+        return 1;
+        
     }
 
     long cantBloques = tamañoBytes / bloqueBytes;
@@ -376,7 +417,6 @@ int main() {
     cout << "Espacio sobrante: " << sobrante << " bytes" << endl;
     cout << "Tamaño de archivo mas grande posible: " << maximo << "KB" << endl;
     cout << "Tamaño de archivo mas pequeño posible: " << minimo << "KB" << endl;
-
 
     vector<int> disco(cantBloques, -1); // se instancia un vector que tendra una cantidad de: cantBloques, y que almacenan el valor -1
     srand(time(NULL));
@@ -392,15 +432,15 @@ int main() {
     int fragmentacion = 0;
 
     cout<<"---- INICIO SIMULACION ---- "<<endl;
-
-
     while (true) {
         sleep(1);
         tiempo++;
 
         if (tiempo % 2 == 0) {
             //cada 2 segundos se crea un archivo
-            long bytes = (minimo + (maximo - minimo) * rand() / RAND_MAX) * 1024;
+            long bytes = minimoBytes + (long)((maximoBytes - minimoBytes) * ((long double)rand() / RAND_MAX));
+                                                                            //antes se uso float, pero puede ocurrir un error de precision
+
 
             Archivo archivo;
             archivo.id = siguienteId;
@@ -420,7 +460,7 @@ int main() {
 
                 }
 
-                if(mecanismo == "1" && bloquesLibres >= (bytes + bloqueBytes - 1) / bloqueBytes){
+                if(mecanismo == "1" && bloquesLibres >= bytes / bloqueBytes + (bytes % bloqueBytes != 0)){
 
                     cout<<"No es posible asignar el nuevo archivo debido a la fragmentación externa. Fin de la simulacion."<<endl;
 
@@ -441,7 +481,7 @@ int main() {
             cout << "[t=" << tiempo << "s] Archivo " << archivo.id <<
             " creado: " << bytes << " bytes, bloques ";
 
-            long bloquesDatos = (archivo.bytes + bloqueBytes - 1 ) /bloqueBytes; 
+            long bloquesDatos = archivo.bytes / bloqueBytes + (archivo.bytes % bloqueBytes != 0);
 
             for(int i = 0; i < (int)archivo.bloques.size(); i++ ){
 
@@ -459,26 +499,28 @@ int main() {
         }
 
         //sigue eliminacion y acceso (cada 5 s desde t >= 30)
-        if(tiempo >= 30 && tiempo % 5 == 0 && !archivos.empty()){ //verificamos estar en un multiplo de 5 mayor que 30 y que no este vacio el vector
-            //ACCESO
 
-            int posAcceso = rand() % archivos.size(); //El mayor numero posible es el tamaño de archivos -1
-            
-            totalAccesos += accederArchivo(archivos[posAcceso], bloqueBytes, tiempo, mecanismo);
-
-            consultas++;
+        if(tiempo >= 30 && tiempo % 5 == 0 && !archivos.empty()){
 
             //ELIMINACION
-            int posBorrar = rand() % archivos.size(); // El mayor numero posible es el tamaño de archivos - 1
+            int posBorrar = rand() % archivos.size();
 
-            cout << "[t=" << tiempo << "s] Archivo "<<archivos[posBorrar].id <<" eliminado"<< endl;
-            //se imprime antes para evitar accesos erroneos
+            cout << "[t=" << tiempo << "s] Archivo " << archivos[posBorrar].id << " eliminado" << endl;
 
             eliminarArchivo(disco, archivos, posBorrar);
             eliminados++;
 
-            fragmentacion = calcularFragmentacion(disco, mecanismo); //volvemos a calcular fragmentacion
+            fragmentacion = calcularFragmentacion(disco, mecanismo);
 
+            //ACCESO
+            if(!archivos.empty()){
+
+                int posAcceso = rand() % archivos.size();
+
+                totalAccesos += accederArchivo(archivos[posAcceso], bloqueBytes, tiempo, mecanismo);
+
+                consultas++;
+            }
         }
     }
 
